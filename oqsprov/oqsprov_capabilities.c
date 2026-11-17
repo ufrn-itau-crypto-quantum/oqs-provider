@@ -25,6 +25,7 @@
 #define DTLS1_3_VERSION 0xFEFC
 #endif
 
+#include "oqs_composite.h"
 #include "oqs_prov.h"
 
 typedef struct oqs_group_constants_st {
@@ -1009,8 +1010,13 @@ int oqs_provider_get_capabilities(void *provctx, const char *capability,
         return oqs_group_capability(cb, arg);
 
 #ifdef OSSL_CAPABILITY_TLS_SIGALG_NAME
-    if (strcasecmp(capability, "TLS-SIGALG") == 0)
+    if (strcasecmp(capability, "TLS-SIGALG") == 0) {
+#ifdef OQS_COMPOSITE
+        if (!oqs_composite_sigalg_capability(cb, arg))
+            return 0;
+#endif
         return oqs_sigalg_capability(cb, arg);
+    }
 #else
 #ifndef NDEBUG
     fprintf(stderr, "Warning: OSSL_CAPABILITY_TLS_SIGALG_NAME not defined: "
