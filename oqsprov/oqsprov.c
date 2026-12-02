@@ -19,6 +19,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "oqs_composite.h"
 #include "oqs_prov.h"
 
 /* GCC defines __SANITIZE_ADDRESS__ under ASan, not all clang versions do. */
@@ -873,6 +874,9 @@ static const OSSL_ALGORITHM oqsprovider_signatures[] = {
     SIGALG("p521_mqom3cat5gf16fastct", 256, oqs_signature_functions),
 #endif
     ///// OQS_TEMPLATE_FRAGMENT_SIG_FUNCTIONS_END
+#ifdef OQS_COMPOSITE
+    OQS_COMPOSITE_ALGS(OQS_COMPOSITE_SIGNATURE_ENTRY)
+#endif
     {NULL, NULL, NULL}};
 
 static OSSL_ALGORITHM *oqsprovider_asym_kems_rt = NULL;
@@ -1298,12 +1302,18 @@ static const OSSL_ALGORITHM
 #endif
             // clang-format on
             ///// OQS_TEMPLATE_FRAGMENT_KEYMGMT_FUNCTIONS_END
+#ifdef OQS_COMPOSITE
+            OQS_COMPOSITE_ALGS(OQS_COMPOSITE_KEYMGMT_ENTRY)
+#endif
             {NULL, NULL, NULL}};
 
 static OSSL_ALGORITHM *oqsprovider_encoder_rt = NULL;
 static const OSSL_ALGORITHM oqsprovider_encoder[] = {
 #define ENCODER_PROVIDER "oqsprovider"
 #include "oqsencoders.inc"
+#ifdef OQS_COMPOSITE
+    OQS_COMPOSITE_ALGS(OQS_COMPOSITE_ENCODER_ENTRIES)
+#endif
     {NULL, NULL, NULL}
 #undef ENCODER_PROVIDER
 };
@@ -1312,6 +1322,9 @@ static OSSL_ALGORITHM *oqsprovider_decoder_rt = NULL;
 static const OSSL_ALGORITHM oqsprovider_decoder[] = {
 #define DECODER_PROVIDER "oqsprovider"
 #include "oqsdecoders.inc"
+#ifdef OQS_COMPOSITE
+    OQS_COMPOSITE_ALGS(OQS_COMPOSITE_DECODER_ENTRIES)
+#endif
     {NULL, NULL, NULL}
 #undef DECODER_PROVIDER
 };
@@ -1465,6 +1478,13 @@ static const OSSL_DISPATCH oqsprovider_dispatch_table[] = {
 static int algname_strcmp(const char *const *a, const char *const *b) {
     return strcmp(*a, *b);
 }
+
+#ifdef OQS_COMPOSITE
+/* (OID, short name) of every composite pair, registered after the generated
+ * list. */
+static const char *oqs_composite_oid_list[] = {
+    OQS_COMPOSITE_ALGS(OQS_COMPOSITE_OID_ENTRY)};
+#endif
 
 static int oqs_oid_registered(const char *oid, const char *sn) {
     int nid = OBJ_txt2nid(oid);
@@ -1770,6 +1790,25 @@ int OQS_PROVIDER_ENTRYPOINT_NAME(const OSSL_CORE_HANDLE *handle,
                 goto end_init;
         }
     }
+
+#ifdef OQS_COMPOSITE
+    for (i = 0; i < (int)OSSL_NELEM(oqs_composite_oid_list); i += 2) {
+        ERR_set_mark();
+        if ((!c_obj_create(handle, oqs_composite_oid_list[i],
+                           oqs_composite_oid_list[i + 1],
+                           oqs_composite_oid_list[i + 1]) &&
+             !oqs_oid_registered(oqs_composite_oid_list[i],
+                                 oqs_composite_oid_list[i + 1])) ||
+            !c_obj_add_sigid(handle, oqs_composite_oid_list[i + 1], "",
+                             oqs_composite_oid_list[i + 1])) {
+            ERR_clear_last_mark();
+            OQS_PROV_PRINTF2("error registering NID for %s\n",
+                             oqs_composite_oid_list[i + 1]);
+            goto end_init;
+        }
+        ERR_pop_to_mark();
+    }
+#endif
 
     if (!CRYPTO_THREAD_write_lock(rt_lock))
         goto end_init;
